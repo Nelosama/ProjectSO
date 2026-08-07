@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simulador de Sistema de Archivos NTFS</title>
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- Bootstrap Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
+  <!-- Google Fonts (Space Mono & Inter) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <!-- Custom Styles -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-light">
+
+  <div class="container-fluid h-100 p-0 d-flex flex-column" style="min-height: 100vh;">
+    <div class="row g-0 flex-grow-1">
+
+      <!-- SIDEBAR -->
+      <nav id="sidebar" class="col-md-3 col-lg-2 d-md-block bg-dark text-white sidebar collapse">
+        <div class="position-sticky pt-3 d-flex flex-column h-100">
+          <div class="px-3 py-2 border-bottom border-secondary mb-3">
+            <h5 class="text-info mb-1"><i class="bi bi-cpu-fill me-2"></i>NTFS Sim OS I</h5>
+            <small class="text-muted">Simulador de Sistema de Archivos</small>
+          </div>
+
+          <ul class="nav flex-column mb-auto px-2">
+            <li class="nav-item mb-1">
+              <a class="nav-link active text-white rounded d-flex align-items-center" id="tab-config-os" href="#" onclick="switchTab('config-os')">
+                <i class="bi bi-sliders me-2 text-info"></i>
+                <span>1. Configuración OS</span>
+              </a>
+            </li>
+            <li class="nav-item mb-1">
+              <a class="nav-link text-white-50 rounded d-flex align-items-center" id="tab-disk-status" href="#" onclick="switchTab('disk-status')">
+                <i class="bi bi-hdd-fill me-2 text-info"></i>
+                <span>2. Disco Local & MFT</span>
+              </a>
+            </li>
+            <li class="nav-item mb-1">
+              <a class="nav-link text-white-50 rounded d-flex align-items-center" id="tab-operations" href="#" onclick="switchTab('operations')">
+                <i class="bi bi-folder-symlink-fill me-2 text-info"></i>
+                <span>3. Operaciones</span>
+              </a>
+            </li>
+            <li class="nav-item mb-1">
+              <a class="nav-link text-white-50 rounded d-flex align-items-center" id="tab-bplus-tree" href="#" onclick="switchTab('bplus-tree')">
+                <i class="bi bi-tree-fill me-2 text-info"></i>
+                <span>4. Índice B+ Tree</span>
+              </a>
+            </li>
+          </ul>
+
+          <!-- Disk Overview Widget in Sidebar -->
+          <div class="mx-3 my-3 p-3 bg-secondary bg-opacity-25 rounded border border-secondary text-white-50" style="font-size: 0.85rem;">
+            <div class="d-flex justify-content-between mb-1">
+              <span>Disco:</span>
+              <strong id="sidebar-disk-name" class="text-white">NTFS_Vol</strong>
+            </div>
+            <div class="d-flex justify-content-between mb-1">
+              <span>Estado:</span>
+              <span id="sidebar-disk-state" class="badge bg-success">Montado</span>
+            </div>
+            <div class="mt-2">
+              <div class="d-flex justify-content-between mb-1 text-white">
+                <span>Espacio Libre:</span>
+                <span id="sidebar-free-pct">100%</span>
+              </div>
+              <div class="progress" style="height: 6px;">
+                <div id="sidebar-space-bar" class="progress-bar bg-info" role="progressbar" style="width: 0%" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+              </div>
+              <div class="d-flex justify-content-between mt-1 text-muted" style="font-size: 0.75rem;">
+                <span id="sidebar-used-bytes">0 KB</span>
+                <span id="sidebar-total-bytes">1024 KB</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-3 border-top border-secondary mt-auto">
+            <button class="btn btn-outline-danger w-100 d-flex align-items-center justify-content-center" onclick="confirmReset()">
+              <i class="bi bi-power me-2"></i> Reiniciar / Salir
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      <!-- MAIN CONTENT AREA -->
+      <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4 d-flex flex-column">
+
+        <!-- Header Banner -->
+        <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pb-2 mb-3 border-bottom">
+          <h1 class="h3" id="main-section-title">Configuración del Sistema Operativo</h1>
+          <div class="btn-toolbar mb-2 mb-md-0">
+            <span class="badge bg-dark px-3 py-2 fs-6 text-monospace" id="quick-stats-badge">
+              Clusters: <span id="badge-used-clusters">0</span> / <span id="badge-total-clusters">0</span> | MFT: <span id="badge-mft-records">0</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Alerts -->
+        <div id="alert-container"></div>
+
+        <!-- SECTIONS CONTENT -->
+        <div class="flex-grow-1">
+
+          <!-- SECTION 1: Configuración OS -->
+          <section id="section-config-os" class="tab-content-section">
+            <div class="row g-4">
+              <!-- Physical Parameters -->
+              <div class="col-md-6">
+                <div class="card shadow-sm h-100">
+                  <div class="card-header bg-dark text-white d-flex align-items-center">
+                    <i class="bi bi-gear-wide-connected me-2 text-info"></i>
+                    <h5 class="mb-0">Capacidades Físicas del Disco</h5>
+                  </div>
+                  <div class="card-body">
+                    <p class="text-muted" style="font-size: 0.9rem;">
+                      Configure el hardware del disco simulado. Al cambiar el tamaño del disco y del clúster se recalculará la cantidad total de bloques direccionables.
+                    </p>
+                    <hr>
+                    <div class="mb-3">
+                      <label for="disk-size" class="form-label fw-bold">Tamaño Total del Disco:</label>
+                      <div class="input-group">
+                        <input type="number" id="disk-size" class="form-control" value="1024" min="64" max="16384" step="64" oninput="updateClusterCalculations()">
+                        <select id="disk-size-unit" class="form-select bg-light" style="max-width: 90px;" onchange="updateClusterCalculations()">
+                          <option value="KB" selected>KB</option>
+                          <option value="MB">MB</option>
+                        </select>
+                      </div>
+                      <small class="text-muted">Recomendado: 512 KB a 4 MB para óptima visualización.</small>
+                    </div>
+
+                    <div class="mb-3">
+                      <label for="cluster-size" class="form-label fw-bold">Tamaño del Clúster (Unidad de Asignación):</label>
+                      <select id="cluster-size" class="form-select" onchange="updateClusterCalculations()">
+                        <option value="512">512 Bytes</option>
+                        <option value="1024">1 KB</option>
+                        <option value="2048">2 KB</option>
+                        <option value="4096" selected>4 KB (Estándar NTFS)</option>
+                        <option value="8192">8 KB</option>
+                        <option value="16384">16 KB</option>
+                      </select>
+                      <small class="text-muted">Espacio mínimo direccionable en disco por un archivo no residente.</small>
+                    </div>
+
+                    <div class="p-3 bg-light rounded border mb-4">
+                      <div class="d-flex justify-content-between mb-1">
+                        <span class="text-secondary">Capacidad del Disco:</span>
+                        <strong id="calc-total-bytes">1,048,576 Bytes</strong>
+                      </div>
+                      <div class="d-flex justify-content-between mb-1">
+                        <span class="text-secondary">Tamaño de Clúster:</span>
+                        <strong id="calc-cluster-bytes">4,096 Bytes</strong>
+                      </div>
+                      <div class="d-flex justify-content-between border-top pt-2">
+                        <span class="fw-bold">Cantidad de Clústers:</span>
+                        <strong class="text-primary" id="calc-cluster-count">256 clústers</strong>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Logical Parameters -->
+              <div class="col-md-6">
+                <div class="card shadow-sm h-100 d-flex flex-column">
+                  <div class="card-header bg-dark text-white d-flex align-items-center">
+                    <i class="bi bi-folder2-open me-2 text-info"></i>
+                    <h5 class="mb-0">Distribución Lógica & Restricciones</h5>
+                  </div>
+                  <div class="card-body flex-grow-1">
+                    <p class="text-muted" style="font-size: 0.9rem;">
+                      Reglas para validar nombres, extensiones, metadatos y atributos de archivos en la Master File Table (MFT).
+                    </p>
+                    <hr>
+                    <div class="mb-3">
+                      <label for="max-name-len" class="form-label fw-bold">Longitud Máxima del Nombre:</label>
+                      <input type="number" id="max-name-len" class="form-control" value="32" min="5" max="255">
+                      <small class="text-muted">NTFS soporta hasta 255, se limita para visualización limpia.</small>
+                    </div>
+
+                    <div class="mb-3">
+                      <label for="allowed-extensions" class="form-label fw-bold">Extensiones Permitidas (separadas por coma):</label>
+                      <input type="text" id="allowed-extensions" class="form-control" value="txt, docx, pdf, png, zip, exe, sys">
+                      <small class="text-muted">Ejemplo: txt, doc, png. Dejar en blanco para permitir cualquiera.</small>
+                    </div>
+
+                    <div class="mb-3">
+                      <label class="form-label fw-bold d-block">Atributos NTFS Soportados:</label>
+                      <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="checkbox" id="attr-readonly" checked disabled>
+                        <label class="form-check-label" for="attr-readonly">Solo Lectura (R)</label>
+                      </div>
+                      <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="checkbox" id="attr-hidden" checked disabled>
+                        <label class="form-check-label" for="attr-hidden">Oculto (H)</label>
+                      </div>
+                      <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="checkbox" id="attr-system" checked disabled>
+                        <label class="form-check-label" for="attr-system">Sistema (S)</label>
+                      </div>
+                      <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="checkbox" id="attr-archive" checked disabled>
+                        <label class="form-check-label" for="attr-archive">Archivo (A)</label>
+                      </div>
+                      <small class="text-muted d-block mt-1">Los atributos simulan los metadatos almacenados en los registros MFT.</small>
+                    </div>
+
+                    <div class="mb-3 mt-auto">
+                      <label for="resident-threshold" class="form-label fw-bold">Umbral de Datos Residentes (Bytes):</label>
+                      <select id="resident-threshold" class="form-select">
+                        <option value="64">64 Bytes</option>
+                        <option value="128" selected>128 Bytes (Recomendado)</option>
+                        <option value="256">256 Bytes</option>
+                        <option value="512">512 Bytes</option>
+                      </select>
+                      <small class="text-muted">Archivos con un tamaño de texto menor o igual a este umbral se guardarán directamente en la MFT sin usar clústers físicos de datos.</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Initialization Panel -->
+            <div class="row mt-4">
+              <div class="col-12">
+                <div class="card border-info bg-info bg-opacity-10 shadow-sm">
+                  <div class="card-body d-flex flex-column flex-md-row align-items-center justify-content-between">
+                    <div>
+                      <h5 class="text-dark fw-bold mb-1">¿Listo para inicializar el volumen NTFS?</h5>
+                      <p class="text-secondary mb-0">Al formatear, se construirá una MFT vacía, se inicializará el mapa de bits de clústers y se creará el directorio raíz con sus archivos de metadatos del sistema (ej. $MFT, $Bitmap, $Volume).</p>
+                    </div>
+                    <button class="btn btn-info btn-lg px-4 mt-3 mt-md-0 fw-bold d-flex align-items-center" onclick="initializeVolume()">
+                      <i class="bi bi-bootstrap-reboot me-2"></i> Formatear e Inicializar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- SECTION 2: Configuración Disco Local & MFT -->
+          <section id="section-disk-status" class="tab-content-section d-none">
+
+            <!-- Quick Cards Row -->
+            <div class="row g-3 mb-4">
+              <div class="col-md-3">
+                <div class="card shadow-sm border-start border-3 border-primary">
+                  <div class="card-body p-3">
+                    <span class="text-muted text-uppercase font-size-xs fw-bold">Sistema de Archivos</span>
+                    <h4 class="mb-0 text-primary">NTFS (MFT)</h4>
+                    <small class="text-secondary">Asignación por Extensiones</small>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-3">
+                <div class="card shadow-sm border-start border-3 border-success">
+                  <div class="card-body p-3">
+                    <span class="text-muted text-uppercase font-size-xs fw-bold">Espacio Disponible</span>
+                    <h4 class="mb-0 text-success" id="card-free-space">1024 KB</h4>
+                    <small class="text-secondary" id="card-free-space-pct">100% libre</small>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-3">
+                <div class="card shadow-sm border-start border-3 border-danger">
+                  <div class="card-body p-3">
+                    <span class="text-muted text-uppercase font-size-xs fw-bold">Espacio Ocupado</span>
+                    <h4 class="mb-0 text-danger" id="card-used-space">0 KB</h4>
+                    <small class="text-secondary" id="card-used-space-pct">0% ocupado</small>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-3">
+                <div class="card shadow-sm border-start border-3 border-warning">
+                  <div class="card-body p-3">
+                    <span class="text-muted text-uppercase font-size-xs fw-bold">Registros MFT Activos</span>
+                    <h4 class="mb-0 text-warning" id="card-mft-count">3</h4>
+                    <small class="text-secondary" id="card-mft-capacity">Capacidad Dinámica</small>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Cluster Grid Map (Visual Defragmenter) -->
+            <div class="card shadow-sm mb-4">
+              <div class="card-header bg-dark text-white d-flex align-items-center justify-content-between">
+                <div class="d-flex align-items-center">
+                  <i class="bi bi-grid-3x3-gap me-2 text-info"></i>
+                  <h5 class="mb-0">Mapa de Asignación de Clústers (Cluster Bitmap)</h5>
+                </div>
+                <small class="text-white-50">Estilo Desfragmentador de Windows Clásico. Pase el puntero sobre una celda.</small>
+              </div>
+              <div class="card-body">
+                <!-- Color-Coded Legend -->
+                <div class="row mb-3 g-2 align-items-center bg-light p-2 rounded border" style="font-size: 0.85rem;">
+                  <div class="col-auto"><span class="fw-bold text-secondary">Leyenda:</span></div>
+                  <div class="col-auto d-flex align-items-center me-3">
+                    <span class="legend-box bg-cluster-free me-1 border"></span> <span>Libre</span>
+                  </div>
+                  <div class="col-auto d-flex align-items-center me-3">
+                    <span class="legend-box bg-cluster-system me-1 border"></span> <span>Metadatos Sistema ($MFT, $Bitmap, $Volume)</span>
+                  </div>
+                  <div class="col-auto d-flex align-items-center me-3">
+                    <span class="legend-box bg-cluster-resident me-1 border"></span> <span>Residente (Datos en MFT, clúster libre)</span>
+                  </div>
+                  <div class="col-auto d-flex align-items-center">
+                    <span class="legend-box bg-cluster-file me-1 border" style="background-color: #0d6efd;"></span> <span>Archivos de Usuario (Contiguos/Fragmentados)</span>
+                  </div>
+                </div>
+
+                <!-- Hover Details Tooltip Bar -->
+                <div class="alert alert-secondary py-1 px-3 mb-3 d-flex justify-content-between align-items-center text-monospace" style="font-size: 0.85rem;" id="cluster-hover-info">
+                  <span><i class="bi bi-info-circle-fill me-2 text-primary"></i>Mueva el puntero sobre los clústers para inspeccionar su asignación física.</span>
+                  <span class="fw-bold text-dark" id="hover-cluster-detail">-</span>
+                </div>
+
+                <!-- Cluster Grid Container -->
+                <div class="cluster-grid-outer">
+                  <div class="cluster-grid" id="cluster-grid">
+                    <!-- Dynamic clusters will be injected here -->
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Master File Table (MFT) Visualizer -->
+            <div class="card shadow-sm">
+              <div class="card-header bg-dark text-white d-flex align-items-center justify-content-between">
+                <div class="d-flex align-items-center">
+                  <i class="bi bi-table me-2 text-info"></i>
+                  <h5 class="mb-0">Tabla de Registro de Archivos (Master File Table - MFT)</h5>
+                </div>
+                <span class="badge bg-secondary" id="mft-entries-count">3 Registros</span>
+              </div>
+              <div class="card-body p-0">
+                <div class="table-responsive">
+                  <table class="table table-hover table-striped mb-0 align-middle" id="mft-table">
+                    <thead class="table-dark">
+                      <tr>
+                        <th style="width: 5%">Index</th>
+                        <th style="width: 15%">Nombre de Archivo</th>
+                        <th style="width: 10%">Padre MFT</th>
+                        <th style="width: 15%">Atributos</th>
+                        <th style="width: 10%">Tamaño</th>
+                        <th style="width: 12%">Ubicación de Datos</th>
+                        <th style="width: 18%">Runs / Extents (Clúster, Cantidad)</th>
+                        <th style="width: 15%">Fechas (Modificación)</th>
+                      </tr>
+                    </thead>
+                    <tbody id="mft-table-body">
+                      <!-- Dynamic MFT entries injected here -->
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- SECTION 3: Ejecución de Operaciones -->
+          <section id="section-operations" class="tab-content-section d-none">
+            <div class="row g-4">
+
+              <!-- LEFT COLUMN: Directory tree explorer and quick files view -->
+              <div class="col-md-4">
+                <div class="card shadow-sm mb-4 h-100 d-flex flex-column">
+                  <div class="card-header bg-dark text-white d-flex align-items-center justify-content-between">
+                    <div class="d-flex align-items-center">
+                      <i class="bi bi-folder-fill me-2 text-info"></i>
+                      <h5 class="mb-0">Explorador Jerárquico</h5>
+                    </div>
+                  </div>
+                  <div class="card-body flex-grow-1 overflow-auto" style="max-height: 480px;">
+                    <p class="text-muted small mb-3">Haga clic en una carpeta para seleccionarla como directorio de trabajo actual.</p>
+                    <div id="directory-tree-root">
+                      <!-- File explorer hierarchy tree -->
+                    </div>
+                  </div>
+                  <div class="card-footer bg-light p-3 border-top">
+                    <span class="text-secondary small">Directorio Actual:</span>
+                    <div class="fw-bold text-primary mt-1" id="current-dir-display">
+                      <i class="bi bi-folder2-open me-1"></i> / (Raíz) [Index: 3]
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- RIGHT COLUMN: Actions panel (Create, Edit, Delete, Move) -->
+              <div class="col-md-8">
+                <!-- Current folder list table -->
+                <div class="card shadow-sm mb-4">
+                  <div class="card-header bg-secondary text-white d-flex align-items-center justify-content-between">
+                    <h6 class="mb-0 fw-bold"><i class="bi bi-list-task me-2"></i>Contenido de la Carpeta Actual</h6>
+                    <span class="badge bg-dark" id="current-folder-files-count">0 elementos</span>
+                  </div>
+                  <div class="card-body p-0">
+                    <div class="table-responsive" style="max-height: 200px;">
+                      <table class="table table-hover table-sm mb-0 align-middle">
+                        <thead class="table-light">
+                          <tr>
+                            <th>Nombre</th>
+                            <th>Tipo</th>
+                            <th>Atributos</th>
+                            <th>Tamaño</th>
+                            <th>Modo</th>
+                            <th class="text-end">Acciones Rápidas</th>
+                          </tr>
+                        </thead>
+                        <tbody id="folder-contents-body">
+                          <!-- List of files in active directory -->
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Operations forms tabs -->
+                <div class="card shadow-sm">
+                  <div class="card-header bg-dark text-white p-0">
+                    <ul class="nav nav-tabs card-header-tabs m-0 border-bottom-0" id="operation-tabs" role="tablist">
+                      <li class="nav-item" role="presentation">
+                        <button class="nav-link active text-white" id="op-create-tab" data-bs-toggle="tab" data-bs-target="#op-create-pane" type="button" role="tab" aria-selected="true">
+                          <i class="bi bi-file-earmark-plus me-1 text-info"></i> Crear
+                        </button>
+                      </li>
+                      <li class="nav-item" role="presentation">
+                        <button class="nav-link text-white-50" id="op-edit-tab" data-bs-toggle="tab" data-bs-target="#op-edit-pane" type="button" role="tab" aria-selected="false">
+                          <i class="bi bi-pencil-square me-1 text-info"></i> Editar / Guardar
+                        </button>
+                      </li>
+                      <li class="nav-item" role="presentation">
+                        <button class="nav-link text-white-50" id="op-move-tab" data-bs-toggle="tab" data-bs-target="#op-move-pane" type="button" role="tab" aria-selected="false">
+                          <i class="bi bi-arrows-move me-1 text-info"></i> Mover
+                        </button>
+                      </li>
+                      <li class="nav-item" role="presentation">
+                        <button class="nav-link text-white-50" id="op-delete-tab" data-bs-toggle="tab" data-bs-target="#op-delete-pane" type="button" role="tab" aria-selected="false">
+                          <i class="bi bi-trash3 me-1 text-danger"></i> Eliminar
+                        </button>
+                      </li>
+                    </ul>
+                  </div>
+                  <div class="card-body">
+                    <div class="tab-content" id="operations-tab-contents">
+
+                      <!-- PANE: Create File/Folder -->
+                      <div class="tab-pane fade show active" id="op-create-pane" role="tabpanel">
+                        <form id="form-create-file" onsubmit="handleCreateFile(event)">
+                          <div class="row g-3">
+                            <div class="col-md-6">
+                              <label for="new-item-name" class="form-label fw-bold">Nombre del Archivo / Carpeta:</label>
+                              <div class="input-group input-group-sm">
+                                <input type="text" id="new-item-name" class="form-control" placeholder="documento" required>
+                                <select id="new-item-ext" class="form-select" style="max-width: 90px;">
+                                  <option value="">[Carpeta]</option>
+                                  <option value=".txt" selected>.txt</option>
+                                  <option value=".docx">.docx</option>
+                                  <option value=".pdf">.pdf</option>
+                                  <option value=".png">.png</option>
+                                  <option value=".zip">.zip</option>
+                                  <option value=".exe">.exe</option>
+                                  <option value=".sys">.sys</option>
+                                </select>
+                              </div>
+                              <small class="text-muted d-block mt-1">Sujeto a las restricciones de validación configuradas en OS.</small>
+                            </div>
+                            <div class="col-md-6">
+                              <label class="form-label fw-bold">Atributos NTFS:</label>
+                              <div class="d-flex gap-2">
+                                <div class="form-check">
+                                  <input class="form-check-input" type="checkbox" id="new-attr-r">
+                                  <label class="form-check-label text-secondary small" for="new-attr-r">Solo Lectura (R)</label>
+                                </div>
+                                <div class="form-check">
+                                  <input class="form-check-input" type="checkbox" id="new-attr-h">
+                                  <label class="form-check-label text-secondary small" for="new-attr-h">Oculto (H)</label>
+                                </div>
+                                <div class="form-check">
+                                  <input class="form-check-input" type="checkbox" id="new-attr-s">
+                                  <label class="form-check-label text-secondary small" for="new-attr-s">Sistema (S)</label>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                          <hr>
+                          <div class="mb-3" id="create-content-container">
+                            <label for="new-item-content" class="form-label fw-bold">Contenido del Archivo (Simulado):</label>
+                            <textarea id="new-item-content" class="form-control text-monospace" rows="3" placeholder="Escriba texto para simular datos. Su tamaño de texto en bytes determinará si entra como 'Resident' en el registro MFT o requiere clústers..." oninput="updateTextSizeCounter()"></textarea>
+                            <div class="d-flex justify-content-between text-muted small mt-1">
+                              <span>Tamaño del Contenido: <strong id="new-content-size-bytes">0</strong> Bytes</span>
+                              <span>Tipo Estimado: <strong id="new-content-residency-est" class="text-success">Residente (en MFT)</strong></span>
+                            </div>
+                          </div>
+
+                          <div class="text-end">
+                            <button type="submit" class="btn btn-primary d-inline-flex align-items-center">
+                              <i class="bi bi-file-earmark-plus-fill me-1"></i> Crear y Asignar NTFS
+                            </button>
+                          </div>
+                        </form>
+                      </div>
+
+                      <!-- PANE: Edit File -->
+                      <div class="tab-pane fade" id="op-edit-pane" role="tabpanel">
+                        <div class="alert alert-warning py-2 mb-3 small">
+                          <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                          <strong>Simulación NTFS Clave:</strong> Al aumentar/disminuir el tamaño, el motor NTFS buscará clústers contiguos adicionales. Si no se encuentran contiguos, se fragmentará el archivo asignando un nuevo <em>run</em> (extensión) para simular asignación real no contigua. Si se reduce bajo el umbral, puede transformarse en Residente.
+                        </div>
+                        <form id="form-edit-file" onsubmit="handleEditFile(event)">
+                          <div class="mb-3">
+                            <label for="edit-file-select" class="form-label fw-bold">Seleccionar Archivo:</label>
+                            <select id="edit-file-select" class="form-select form-select-sm" onchange="populateEditForm()">
+                              <option value="">-- Seleccionar un archivo de la lista --</option>
+                              <!-- User files dynamically populated -->
+                            </select>
+                          </div>
+                          <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                              <label class="form-label d-block fw-bold">Atributos Actuales:</label>
+                              <div class="d-flex gap-2">
+                                <div class="form-check">
+                                  <input class="form-check-input" type="checkbox" id="edit-attr-r">
+                                  <label class="form-check-label text-secondary small" for="edit-attr-r">Solo Lectura</label>
+                                </div>
+                                <div class="form-check">
+                                  <input class="form-check-input" type="checkbox" id="edit-attr-h">
+                                  <label class="form-check-label text-secondary small" for="edit-attr-h">Oculto</label>
+                                </div>
+                                <div class="form-check">
+                                  <input class="form-check-input" type="checkbox" id="edit-attr-s">
+                                  <label class="form-check-label text-secondary small" for="edit-attr-s">Sistema</label>
+                                </div>
+                              </div>
+                            </div>
+                            <div class="col-md-6">
+                              <label class="form-label d-block fw-bold">Metadatos de Asignación:</label>
+                              <div class="text-monospace small text-muted">
+                                <div>Ubicación actual: <span id="edit-residency-status" class="badge bg-secondary">-</span></div>
+                                <div>Runs: <span id="edit-runs-status" class="text-dark">-</span></div>
+                              </div>
+                            </div>
+                          </div>
+                          <div class="mb-3">
+                            <label for="edit-file-content" class="form-label fw-bold">Modificar Contenido / Tamaño:</label>
+                            <textarea id="edit-file-content" class="form-control text-monospace" rows="4" placeholder="..." oninput="updateEditTextSizeCounter()" disabled></textarea>
+                            <div class="d-flex justify-content-between text-muted small mt-1">
+                              <span>Nuevo Tamaño: <strong id="edit-content-size-bytes">0</strong> Bytes</span>
+                              <span>Estimación: <strong id="edit-content-residency-est" class="text-success">-</strong></span>
+                            </div>
+                          </div>
+                          <div class="text-end">
+                            <button type="submit" id="edit-submit-btn" class="btn btn-warning d-inline-flex align-items-center fw-bold" disabled>
+                              <i class="bi bi-save2-fill me-1"></i> Guardar Cambios en Disco
+                            </button>
+                          </div>
+                        </form>
+                      </div>
+
+                      <!-- PANE: Move File -->
+                      <div class="tab-pane fade" id="op-move-pane" role="tabpanel">
+                        <div class="alert alert-info py-2 mb-3 small">
+                          <i class="bi bi-info-circle-fill me-2"></i>
+                          <strong>Simulación NTFS Clave:</strong> Mover un archivo en NTFS entre directorios en el mismo volumen es una operación puramente <strong>lógica/de metadatos</strong>. Se cambia el índice de la carpeta padre en el registro MFT, sin alterar el contenido en disco ni los clústers físicos ocupados por los runs del archivo.
+                        </div>
+                        <form id="form-move-file" onsubmit="handleMoveFile(event)">
+                          <div class="mb-3">
+                            <label for="move-file-select" class="form-label fw-bold">Elemento a Mover (Archivo o Carpeta):</label>
+                            <select id="move-file-select" class="form-select form-select-sm">
+                              <option value="">-- Seleccionar elemento --</option>
+                            </select>
+                          </div>
+                          <div class="mb-3">
+                            <label for="move-target-select" class="form-label fw-bold">Directorio de Destino:</label>
+                            <select id="move-target-select" class="form-select form-select-sm">
+                              <!-- Folders dynamically populated -->
+                            </select>
+                          </div>
+                          <div class="text-end">
+                            <button type="submit" class="btn btn-primary d-inline-flex align-items-center">
+                              <i class="bi bi-arrows-move me-1"></i> Mover Lógicamente (Metadatos)
+                            </button>
+                          </div>
+                        </form>
+                      </div>
+
+                      <!-- PANE: Delete File -->
+                      <div class="tab-pane fade" id="op-delete-pane" role="tabpanel">
+                        <div class="alert alert-danger py-2 mb-3 small">
+                          <i class="bi bi-exclamation-octagon-fill me-2"></i>
+                          <strong>Simulación NTFS Clave:</strong> Eliminar libera los clústers referenciados por los runs en el Cluster Bitmap. El registro MFT NO se borra ni se desfragmenta de inmediato; simplemente se marca como <strong>Inactivo (libre para reutilizarse)</strong> en sus bits de estado, igual que hace NTFS para evitar reescribir toda la MFT.
+                        </div>
+                        <form id="form-delete-file" onsubmit="handleDeleteFile(event)">
+                          <div class="mb-3">
+                            <label for="delete-file-select" class="form-label fw-bold">Seleccionar Elemento a Eliminar:</label>
+                            <select id="delete-file-select" class="form-select" onchange="populateDeleteForm()">
+                              <option value="">-- Seleccionar archivo o carpeta --</option>
+                            </select>
+                          </div>
+                          <div id="delete-file-preview" class="p-3 bg-light rounded border mb-3 d-none">
+                            <div class="row text-monospace small">
+                              <div class="col-md-6">
+                                <div>Nombre: <strong id="del-preview-name">-</strong></div>
+                                <div>Atributos: <span id="del-preview-attrs">-</span></div>
+                                <div>Tamaño: <strong id="del-preview-size">0 bytes</strong></div>
+                              </div>
+                              <div class="col-md-6">
+                                <div>Ubicación: <span id="del-preview-residency">-</span></div>
+                                <div>Runs: <code id="del-preview-runs">-</code></div>
+                              </div>
+                            </div>
+                          </div>
+                          <div class="text-end">
+                            <button type="submit" id="delete-submit-btn" class="btn btn-danger d-inline-flex align-items-center fw-bold" disabled>
+                              <i class="bi bi-trash-fill me-1"></i> Eliminar y Marcar Inactivo
+                            </button>
+                          </div>
+                        </form>
+                      </div>
+
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </section>
+
+          <!-- SECTION 4: Visualizador B+ Tree -->
+          <section id="section-bplus-tree" class="tab-content-section d-none">
+            <div class="card shadow-sm mb-4">
+              <div class="card-header bg-dark text-white d-flex align-items-center justify-content-between">
+                <div class="d-flex align-items-center">
+                  <i class="bi bi-tree-fill me-2 text-info"></i>
+                  <h5 class="mb-0">Índice Jerárquico B+ Tree del Directorio Activo</h5>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                  <label for="btree-folder-select" class="text-white-50 small mb-0">Ver Directorio:</label>
+                  <select id="btree-folder-select" class="form-select form-select-sm" style="max-width: 200px;" onchange="renderBPlusTreeForSelectedFolder()">
+                    <!-- Dyn list of folders -->
+                  </select>
+                </div>
+              </div>
+              <div class="card-body">
+                <p class="text-muted">
+                  NTFS no usa búsquedas secuenciales en directorios con muchos archivos. En su lugar, cada directorio grande mantiene un índice ordenado basado en un árbol **B+ Tree**. A continuación se modela y visualiza la estructura del árbol B+ que mantiene el directorio seleccionado para indexar sus archivos en orden alfabético por nombre (Clave) apuntando a sus respectivos índices de registro MFT (Valor).
+                </p>
+                <div class="alert alert-light border small text-monospace mb-4">
+                  <strong>Detalle Técnico:</strong> En NTFS real, este índice se almacena en los atributos `$INDEX_ROOT` y `$INDEX_ALLOCATION` del registro MFT del directorio. El orden jerárquico permite búsquedas en tiempo O(log N). El parámetro de orden (mínimo de llaves por nodo) de este simulador está fijado en <strong>m=3</strong> para fines de demostración pedagógica.
+                </div>
+
+                <div class="bplus-tree-container p-4 border bg-dark text-white rounded">
+                  <div class="d-flex justify-content-center overflow-auto" id="bplus-tree-visualization">
+                    <!-- Dynamic graphical tree visualization -->
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+        </div>
+
+        <!-- LOG CONSOLE AT BOTTOM -->
+        <div class="card shadow-sm border-secondary mt-4">
+          <div class="card-header bg-secondary text-white d-flex align-items-center justify-content-between py-2">
+            <div class="d-flex align-items-center">
+              <i class="bi bi-terminal-fill me-2 text-warning"></i>
+              <h6 class="mb-0 text-monospace fw-bold">Consola del Motor NTFS (Actividad de Bajo Nivel)</h6>
+            </div>
+            <button class="btn btn-sm btn-outline-light py-0 px-2" onclick="clearConsole()">Limpiar</button>
+          </div>
+          <div class="card-body bg-black text-white p-0">
+            <div class="console-box" id="console-logs">
+              <div class="text-warning">[NTFS Engine] Cargando simulador... Seleccione un parámetro en 'Configuración OS' y pulse 'Formatear e Inicializar' para comenzar.</div>
+            </div>
+          </div>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- SUMMARY MODAL (RESET) -->
+  <div class="modal fade" id="summaryModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="summaryModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content">
+        <div class="modal-header bg-danger text-white">
+          <h5 class="modal-title" id="summaryModalLabel"><i class="bi bi-info-circle-fill me-2"></i>Simulación Finalizada - Resumen de Estado</h5>
+        </div>
+        <div class="modal-content-body p-4 text-center">
+          <h3 class="text-success mb-3"><i class="bi bi-check-circle-fill"></i> ¡Volumen NTFS Demontado Exitosamente!</h3>
+          <p class="text-muted">A continuación se presenta el informe final del estado físico y lógico del disco simulado antes de reiniciar la aplicación.</p>
+          <hr>
+          <div class="row g-3 text-start mb-4">
+            <div class="col-md-6 border-end">
+              <h6 class="fw-bold text-dark"><i class="bi bi-hdd me-1 text-primary"></i> Métricas del Disco Físico</h6>
+              <ul class="list-group list-group-flush small">
+                <li class="list-group-item d-flex justify-content-between"><span>Capacidad de disco:</span> <strong id="sum-disk-size">-</strong></li>
+                <li class="list-group-item d-flex justify-content-between"><span>Tamaño clúster:</span> <strong id="sum-cluster-size">-</strong></li>
+                <li class="list-group-item d-flex justify-content-between"><span>Clústers totales:</span> <strong id="sum-total-clusters">-</strong></li>
+                <li class="list-group-item d-flex justify-content-between"><span>Clústers libres:</span> <strong id="sum-free-clusters">-</strong></li>
+                <li class="list-group-item d-flex justify-content-between"><span>Clústers ocupados:</span> <strong id="sum-used-clusters">-</strong></li>
+              </ul>
+            </div>
+            <div class="col-md-6">
+              <h6 class="fw-bold text-dark"><i class="bi bi-folder-check me-1 text-success"></i> Métricas de Estructura de Datos</h6>
+              <ul class="list-group list-group-flush small">
+                <li class="list-group-item d-flex justify-content-between"><span>Registros MFT creados:</span> <strong id="sum-mft-records">-</strong></li>
+                <li class="list-group-item d-flex justify-content-between"><span>Archivos de usuario activos:</span> <strong id="sum-user-files">-</strong></li>
+                <li class="list-group-item d-flex justify-content-between"><span>Archivos residentes:</span> <strong id="sum-resident-files">-</strong></li>
+                <li class="list-group-item d-flex justify-content-between"><span>Archivos no residentes (en disco):</span> <strong id="sum-nonresident-files">-</strong></li>
+                <li class="list-group-item d-flex justify-content-between"><span>Fragmentación promedio:</span> <strong id="sum-fragmentation">-</strong></li>
+              </ul>
+            </div>
+          </div>
+          <div class="alert alert-info py-2 small mb-0">
+            <i class="bi bi-lightbulb-fill text-warning me-1"></i>
+            <strong>Nota Académica:</strong> El modelo demostró cómo NTFS optimiza el espacio mediante la inserción de archivos de datos pequeños (residentes) en el propio registro MFT sin desperdiciar clústers físicos de datos, y cómo maneja archivos mayores a través de apuntadores directos ordenados por runs en lugar de cadenas de FAT.
+          </div>
+        </div>
+        <div class="modal-footer justify-content-center">
+          <button type="button" class="btn btn-secondary px-5" data-bs-dismiss="modal" onclick="resetApp()">Reiniciar Aplicación</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bootstrap 5 Bundle JS with Popper -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <!-- Modules -->
+  <script src="btree.js"></script>
+  <!-- Core Script -->
+  <script src="script.js"></script>
+</body>
+</html>
